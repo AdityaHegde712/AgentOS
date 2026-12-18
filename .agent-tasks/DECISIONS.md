@@ -10,7 +10,7 @@
 - **Status**: Accepted
 - **Decision**:
   - **PostgreSQL**: Durable state (`runs`, `steps`), idempotency keys, LLM replay cache, and append-only trajectory logs.
-  - **SQS (LocalStack locally, AWS SQS in cloud)**: Job queue with native visibility timeouts, heartbeats (`ChangeMessageVisibility`), and Dead-Letter Queue (`maxReceiveCount`).
+  - **SQS (ElasticMQ locally, AWS SQS in cloud)**: Job queue with native visibility timeouts, heartbeats (`ChangeMessageVisibility`), and Dead-Letter Queue (`maxReceiveCount`).
   - **Redis**: Low-latency token-bucket rate-limit quotas and worker lease tracking.
 - **Rationale**: Isolates queue polling from Postgres MVCC bloat, leverages battle-tested SQS visibility/DLQ semantics, and keeps rate-limiting fast. Building custom visibility timeout and DLQ logic is bug-prone—even with AI agents writing the code—because handling all edge cases ourselves takes focus away from the core agentic runtime premise of the project.
 - **Rejected**:

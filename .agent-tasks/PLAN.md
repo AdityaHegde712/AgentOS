@@ -1,61 +1,71 @@
-# AgentOS Execution Plan
+# AgentOS Execution Plan (2-Track Parallel Split)
 
 **Goal**: Build a distributed agent execution runtime with durable state, idempotency, retries, quotas, human approval, trajectory logging, and reproducible failure benchmarks.
 
+**Track Ownership**:
+- **Track A (Aditya)**: Python scaffolding, structured logging, fault-injection helpers, State Machine, Turn-Based Scheduler/Workers (`W1`–`W8`), Lease Heartbeat/Reaper, and `Tool` / `LLMAdapter` runtime.
+- **Track B (Nitish)**: Docker Compose (Postgres, ElasticMQ, Redis, Prometheus), Prometheus `/metrics` exporter, PostgreSQL schema/repo, FastAPI Control Plane, Stuck-Run Sweeper, Policy Engine, Redis Quotas, Trajectory Logger, and Benchmark Suite.
+
+---
+
 ## Phase 0: Shared Observability & Benchmark Groundwork
-- **Scope**:
-  - Repository scaffolding (`pyproject.toml`, `ruff`, `pytest`, `.env.example`).
-  - Docker Compose stack (PostgreSQL, LocalStack SQS, Redis, Prometheus).
-  - Structured JSON logging helper with trace/run IDs.
-  - Prometheus metrics exporter (latency histograms, retry counters, active workers).
-  - Experiment config loader and failure-injection helpers (crash, outage, lost-reply, timeout).
-  - Standard benchmark report template.
+- **Track A (Aditya)**:
+  - `pyproject.toml`, `.env.example`, `ruff` & `pytest` config.
+  - `src/agentos/observability/logging.py` (structured JSON logger with `run_id`, `step_no`, `worker_id`, `trace_id`).
+  - `src/agentos/testing/fault_injection.py` (random failure, outage, lost-reply, worker crash).
+- **Track B (Nitish)**:
+  - `docker-compose.yml` + `elasticmq.conf` (PostgreSQL 16, ElasticMQ SQS + DLQ, Redis 7, Prometheus).
+  - `src/agentos/observability/metrics.py` (Prometheus `/metrics` exporter: step duration, retries, active workers, duplicate side effects).
+  - `docs/BENCHMARK_TEMPLATE.md` (standard report format).
 - **Exit Criteria**:
-  - `docker compose up` starts Postgres, LocalStack SQS, Redis, and Prometheus cleanly.
-  - Sample service emits structured logs and scrapes `/metrics` in Prometheus.
-  - `pytest` runs and passes a smoke test.
+  - `docker compose up -d` starts Postgres, ElasticMQ, Redis, and Prometheus cleanly.
+  - Sample service emits structured JSON logs and Prometheus scrapes `/metrics`.
+  - `pytest` passes smoke tests.
 
 ## Phase 1: Walking Skeleton, Control Plane & State Machine
-- **Scope**:
-  - PostgreSQL schema for `runs`, `steps` (with `PLANNED` LLM replay column), and `state_transitions`.
-  - Deterministic state machine (`QUEUED -> RUNNING -> WAITING_APPROVAL -> COMPLETED | FAILED`).
-  - FastAPI control plane (`POST /runs` returning `202 Accepted`, `GET /runs/{id}`, `POST /runs/{id}/cancel`).
-  - SQS producer/consumer integration and Stuck-Run Sweeper (re-enqueues `QUEUED` runs > 2 min).
+- **Track A (Aditya)**:
+  - `src/agentos/core/state_machine.py` (`QUEUED`, `RUNNING`, `WAITING_APPROVAL`, `COMPLETED`, `FAILED` transition guard).
+  - `src/agentos/core/interfaces.py` (`Tool` and `LLMAdapter` protocols).
+  - `src/agentos/workers/runner.py` (minimal walking skeleton: pull `run_id` from SQS, run 1 mocked tool with `idempotency_key`, mark `COMPLETED`).
+- **Track B (Nitish)**:
+  - `src/agentos/db/schema.sql` and `src/agentos/db/repository.py` (`runs`, `steps`, `trajectory` tables + async `psycopg` pool).
+  - `src/agentos/api/main.py` (`POST /runs` → `202 Accepted`, `GET /runs/{run_id}`, `POST /runs/{run_id}/cancel`).
+  - `src/agentos/workers/sweeper.py` (Stuck-Run Sweeper: re-enqueues `QUEUED` runs > 2 minutes).
 - **Exit Criteria**:
-  - Walking skeleton executes 1 mocked tool end-to-end with an `idempotency_key` and survives a mid-step worker kill.
+  - Walking skeleton executes 1 mocked tool end-to-end and survives a mid-step worker kill.
   - Unit tests verify invalid state transitions are rejected.
 
 ## Phase 2: Turn-Based Workers, Idempotency, Policy, Retries & Quotas
-- **Scope**:
-  - Turn-based async workers (`W1` pull + heartbeat → `W8` hand back to SQS for round-robin).
-  - LLM Replay: reuse saved `PLANNED` response on retry/recovery.
-  - Policy engine (`ALLOW`, `BLOCK`, `NEEDS_APPROVAL`) enforced in code before tool execution.
-  - Idempotency key (`run_id + step_no`) enforcement in PostgreSQL.
-  - Bounded retries with exponential backoff + jitter, plus SQS DLQ (`maxReceiveCount`).
-  - Redis-backed per-tenant/per-tool rate-limit quotas.
+- **Track A (Aditya)**:
+  - Full `W1`–`W8` turn loop in `src/agentos/workers/runner.py` (round-robin hand-back to SQS, LLM Replay from `llm_plan`).
+  - Bounded retries with exponential backoff + jitter and deterministic `idempotency_key = f"{run_id}-step{step_no}"`.
+  - Reference tools & scenarios (`RefundAgent` tools: `read_ticket`, `refund`, `send_email`; `MixedWorkloadAgent`).
+- **Track B (Nitish)**:
+  - `src/agentos/core/policy.py` (`ALLOW`, `BLOCK`, `NEEDS_APPROVAL` rules enforced in code).
+  - `src/agentos/core/quotas.py` (Redis Lua token-bucket rate limiter per `tenant_id:tool_name`).
+  - `src/agentos/db/trajectory.py` (append-only `trajectory` writer for `LLM_PLAN`, `POLICY`, `TOOL_CALL`, `RETRY`).
 - **Exit Criteria**:
-  - Duplicate step delivery executes the tool side effect exactamente once.
-  - Policy engine blocks disallowed tools and routes over-limit actions to `WAITING_APPROVAL`.
-  - Quota exhaustion rejects or delays excess requests as configured.
+  - Duplicate step delivery executes side effects exactamente once.
+  - Policy engine blocks disallowed tools and routes `refund > $100` to `WAITING_APPROVAL`.
+  - Redis quota exhaustion delays or rejects excess requests.
 
 ## Phase 3: Human Approval, Trajectory Logging & Lease Recovery
-- **Scope**:
-  - Human-in-the-loop approval endpoints (`POST /runs/{id}/approve|reject`) that re-enqueue approved runs.
-  - Append-only `trajectory` log capturing inputs, LLM outputs, tool responses, policy decisions, retries, and cost.
-  - TTL Lease Reaper + SQS visibility heartbeat (`ChangeMessageVisibility`) for long-running steps.
+- **Track A (Aditya)**:
+  - Async SQS `ChangeMessageVisibility` heartbeat loop in `runner.py`.
+  - `src/agentos/workers/reaper.py` (TTL Lease Reaper flagging stale `IN_PROGRESS` steps).
+- **Track B (Nitish)**:
+  - `POST /runs/{run_id}/approve` and `POST /runs/{run_id}/reject` in `src/agentos/api/main.py`.
+  - `GET /runs/{run_id}/trajectory` endpoint and approval event logging.
 - **Exit Criteria**:
-  - Run pauses at `WAITING_APPROVAL` without holding a worker and resumes cleanly on approval.
-  - Killing a worker mid-step triggers visibility expiry and automatic recovery without data loss.
+  - Run pauses at `WAITING_APPROVAL` with zero blocked workers and resumes on approval.
+  - Killing a worker mid-step triggers visibility expiry and automatic recovery without duplicate side effects.
 
 ## Phase 4: Failure Injection, Benchmarks & Deliverables
-- **Scope**:
-  - 4 core experiments across 3 failure models (random 20% failure, 10s outage, succeeded-reply-lost):
-    1. Retry policy: immediate retry vs. exponential backoff + jitter.
-    2. Idempotency: keys on vs. off (duplicate side-effect rate).
-    3. Crash recovery: LLM replay on vs. off (cost & completion).
-    4. Scheduling: FIFO vs. turn-based round-robin (`p50` and `p95` latency).
-  - Additional experiments: Quota burst test and lease-interval tuning.
-  - Shortlist deliverables: benchmark report, `README.md` reproduction steps, and demo script.
+- **Track A (Aditya)**:
+  - Crash-recovery and scheduling workload generators (light vs. heavy runs, worker `SIGKILL` harness).
+- **Track B (Nitish)**:
+  - `benchmarks/run_suite.py` running the 4 core experiments (Retry, Idempotency, LLM Replay, FIFO vs. Round-Robin) + Quota Burst & Lease Tuning across 3 failure models (`random_20pct`, `outage_10s`, `lost_reply`).
+  - Populate `docs/BENCHMARK_REPORT.md` and `README.md` reproduction steps.
 - **Exit Criteria**:
-  - Automated benchmark suite produces a reproducible comparison table.
+  - Automated benchmark suite generates a reproducible comparison table (`p50`, `p95`, completion rate, cost, duplicate rate).
   - All unit, integration, and end-to-end tests pass.
