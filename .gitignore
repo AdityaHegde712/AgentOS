@@ -1,4 +1,11 @@
-# Scratch docs
-docs/nitish-version.md
-docs/figures
-docs/STUDY_GUIDE.md
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+.env
+.coverage
+htmlcov/
