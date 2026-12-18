@@ -8,7 +8,7 @@ from agentos.core.interfaces import LLMPlan
 
 
 class SimulatedLLMAdapter:
-    """Deterministic planner supporting 'refund_agent' and 'mixed_workload_agent'."""
+    """Deterministic planner supporting 'file_agent' and 'mixed_workload_agent'."""
 
     def __init__(self, cost_per_call_usd: float = 0.002) -> None:
         self.cost_per_call_usd = cost_per_call_usd
@@ -23,36 +23,39 @@ class SimulatedLLMAdapter:
         self.calls_made += 1
         completed_steps = len(history)
 
-        if agent_name == "refund_agent":
-            return self._plan_refund_agent(input_payload, completed_steps)
+        if agent_name == "file_agent":
+            return self._plan_file_agent(input_payload, completed_steps)
         if agent_name == "mixed_workload_agent":
             return self._plan_mixed_workload(input_payload, completed_steps)
         raise ValueError(f"Unsupported simulated agent: {agent_name}")
 
-    def _plan_refund_agent(self, input_payload: dict[str, Any], completed_steps: int) -> LLMPlan:
-        ticket_id = input_payload.get("ticket_id", 881)
-        amount = input_payload.get("amount", 50)
+    def _plan_file_agent(self, input_payload: dict[str, Any], completed_steps: int) -> LLMPlan:
+        path = str(input_payload.get("path", "notes.txt"))
+        query = str(input_payload.get("query", "TODO"))
+        find_text = input_payload.get("find", "TODO")
+        replace_text = input_payload.get("replace", "DONE")
+
         if completed_steps == 0:
             return LLMPlan(
-                tool="read_ticket",
-                args={"ticket_id": ticket_id, "amount": amount},
+                tool="search_files",
+                args={"query": query},
                 cost_usd=self.cost_per_call_usd,
             )
         if completed_steps == 1:
             return LLMPlan(
-                tool="refund",
-                args={"ticket_id": ticket_id, "amount": amount},
+                tool="read_file",
+                args={"path": path},
                 cost_usd=self.cost_per_call_usd,
             )
         if completed_steps == 2:
             return LLMPlan(
-                tool="send_email",
-                args={"ticket_id": ticket_id, "to": "customer@example.com"},
+                tool="edit_file",
+                args={"path": path, "find": find_text, "replace": replace_text},
                 cost_usd=self.cost_per_call_usd,
             )
         return LLMPlan(
             done=True,
-            final_answer=f"Refund of ${amount} processed for ticket #{ticket_id}.",
+            final_answer=f"Updated '{path}' successfully.",
             cost_usd=self.cost_per_call_usd,
         )
 
