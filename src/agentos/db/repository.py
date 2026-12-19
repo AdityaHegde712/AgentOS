@@ -172,3 +172,37 @@ class Repository:
                 "UPDATE runs SET updated_at = now() WHERE run_id = %s AND status = %s",
                 (run_id, RunStatus.QUEUED.value),
             )
+
+    async def append_trajectory(
+        self,
+        run_id: str,
+        step_no: int,
+        event_type: str,
+        payload: dict,
+        latency_ms: int | None = None,
+        cost_usd: float | None = None,
+    ) -> None:
+        """Insert an immutable trajectory row (append-only: no update/delete methods exist)."""
+        async with self._pool.connection() as conn:
+            await conn.execute(
+                """
+                INSERT INTO trajectory
+                    (run_id, step_no, event_type, payload, latency_ms, cost_usd)
+                VALUES (%s, %s, %s, %s, %s, %s)
+                """,
+                (run_id, step_no, event_type, Jsonb(payload), latency_ms, cost_usd),
+            )
+
+    async def get_trajectory(self, run_id: str) -> list[dict]:
+        async with self._pool.connection() as conn:
+            cur = await conn.execute(
+                "SELECT * FROM trajectory WHERE run_id = %s ORDER BY id", (run_id,)
+            )
+            return await cur.fetchall()
+
+    async def latest_step_no(self, run_id: str) -> int:
+        async with self._pool.connection() as conn:
+            cur = await conn.execute(
+                "SELECT COALESCE(MAX(step_no), 0) AS n FROM steps WHERE run_id = %s", (run_id,)
+            )
+            return (await cur.fetchone())["n"]
