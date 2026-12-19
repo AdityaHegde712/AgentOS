@@ -59,3 +59,31 @@ async def test_sweeper_reenqueues_stale_queued_only(repo, queue, sqs, drain):
     assert stale in drain(sqs)
     # touched, so a second sweep does not re-enqueue it
     assert stale not in await sweep_once(repo, queue, older_than_seconds=120)
+
+
+def test_approve_flow_end_to_end(queue, sqs, drain, monkeypatch):
+    import asyncio
+
+    from agentos.db.repository import Repository
+
+    monkeypatch.setenv("POSTGRES_DSN", DSN)
+    with TestClient(create_app(None, queue)) as client:
+        run_id = client.post("/runs", json={"agent": "refund_agent"}).json()["run_id"]
+        drain(sqs)
+
+        async def park():
+            r = await Repository.connect(DSN)
+            await r.upsert_step_plan(run_id, 1, "refund", {"tool": "refund", "args": {}})
+            await r.update_run_status(run_id, "QUEUED", "RUNNING")
+            await r.update_run_status(run_id, "RUNNING", "WAITING_APPROVAL")
+            await r.close()
+
+        asyncio.run(park())
+        resp = client.post(f"/runs/{run_id}/approve", json={"approver": "mgr"})
+        assert resp.status_code == 200
+        assert client.get(f"/runs/{run_id}").json()["status"] == "QUEUED"
+        assert drain(sqs) == [run_id]
+        events = client.get(f"/runs/{run_id}/trajectory").json()
+        assert [e["event_type"] for e in events] == ["APPROVAL"]
+        assert events[0]["step_no"] == 1
+        assert client.post(f"/runs/{run_id}/approve").status_code == 409

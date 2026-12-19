@@ -12,6 +12,7 @@ from pydantic import BaseModel
 
 from agentos.core.state_machine import RunStatus
 from agentos.db.repository import Repository
+from agentos.db.trajectory import append_trajectory
 from agentos.observability.metrics import metrics_asgi_app
 from agentos.queueing import RunQueue
 
@@ -21,6 +22,11 @@ TERMINAL = {RunStatus.COMPLETED.value, RunStatus.FAILED.value}
 class CreateRunRequest(BaseModel):
     agent: str
     input: dict[str, Any] = {}
+
+
+class ApprovalRequest(BaseModel):
+    approver: str | None = None
+    reason: str | None = None
 
 
 def get_repo(request: Request) -> Repository:
@@ -85,6 +91,46 @@ def create_app(repo: Repository | None = None, queue: RunQueue | None = None) ->
             if await repo.update_run_status(run_id, run["status"], RunStatus.FAILED):
                 return {"run_id": run_id, "status": RunStatus.FAILED.value}
         raise HTTPException(409, "run state changed concurrently; retry")
+
+    async def _resolve_approval(
+        run_id: str,
+        decision: str,
+        new_status: RunStatus,
+        body: ApprovalRequest | None,
+        repo: Repository,
+    ) -> None:
+        run = await repo.get_run(run_id)
+        if run is None:
+            raise HTTPException(404, f"run {run_id} not found")
+        # Atomic compare-and-set: concurrent approve/reject/cancel can only win once.
+        if not await repo.update_run_status(run_id, RunStatus.WAITING_APPROVAL, new_status):
+            raise HTTPException(409, f"run is not WAITING_APPROVAL (was {run['status']})")
+        payload = {"decision": decision, **(body.model_dump(exclude_none=True) if body else {})}
+        step_no = await repo.latest_step_no(run_id)
+        await append_trajectory(repo, run_id, step_no, "APPROVAL", payload)
+
+    @app.post("/runs/{run_id}/approve")
+    async def approve_run(
+        run_id: str,
+        repo: RepoDep,
+        queue: QueueDep,
+        body: ApprovalRequest | None = None,
+    ):
+        await _resolve_approval(run_id, "approved", RunStatus.QUEUED, body, repo)
+        # A crash before this send leaves a stale QUEUED row; the sweeper re-enqueues it.
+        await queue.enqueue(run_id)
+        return {"run_id": run_id, "status": RunStatus.QUEUED.value}
+
+    @app.post("/runs/{run_id}/reject")
+    async def reject_run(run_id: str, repo: RepoDep, body: ApprovalRequest | None = None):
+        await _resolve_approval(run_id, "rejected", RunStatus.FAILED, body, repo)
+        return {"run_id": run_id, "status": RunStatus.FAILED.value}
+
+    @app.get("/runs/{run_id}/trajectory")
+    async def get_trajectory(run_id: str, repo: RepoDep):
+        if await repo.get_run(run_id) is None:
+            raise HTTPException(404, f"run {run_id} not found")
+        return await repo.get_trajectory(run_id)
 
     return app
 
