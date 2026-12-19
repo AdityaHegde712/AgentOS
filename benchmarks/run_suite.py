@@ -253,7 +253,7 @@ def render(rows: list[Row], seeds: int, n: int) -> str:
         "- Latencies are virtual ms; duplicates are summed and cost averaged over all seeds.",
         "- Percentiles cover completed runs only; failed runs show up in Completion Rate.",
         "- Round-robin retries are re-enqueued with a delay; FIFO workers block during backoff.",
-        "- The quota experiment models the bucket analytically; the real Lua script is unit-tested.",
+        "- The quota experiment models the bucket analytically; the Lua script is unit-tested.",
         "- Regenerate: `python -m benchmarks.run_suite`.",
     ]
     return "\n".join(out) + "\n"
