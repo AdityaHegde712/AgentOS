@@ -1,6 +1,6 @@
 # Nitish / Claude Execution Spec (Phase 5 — Track B)
 
-Read `docs/DESIGN.md`, `.agent-tasks/DECISIONS.md` (ADR-006), and `.agent-tasks/PLAN.md` first. Prior Phase 0–4 spec is archived in `.agent-tasks/archived/phase0-4/NITISH_CLAUDE_PLAN.md`.
+Read `docs/DESIGN.md`, `.agent-tasks/DECISIONS.md` (ADR-006), and `.agent-tasks/PLAN.md` (it has been updated) first. Prior Phase 0–4 spec is archived in `.agent-tasks/archived/phase0-4/NITISH_CLAUDE_PLAN.md`.
 
 You own **Track B (Phase 5): Real LLM Adapter & Connectivity Smoke Test**.
 
@@ -52,7 +52,7 @@ You own **Track B (Phase 5): Real LLM Adapter & Connectivity Smoke Test**.
      - Malformed JSON raises `ValueError`.
      - `build_llm_adapter_from_env()` defaults to `SimulatedLLMAdapter`.
 
-5. **Real-LLM Smoke Test (Manual with Your OpenRouter Key)**:
+5. **Real-LLM Smoke Test (Manual with Your (Nitish's) OpenRouter Key)**:
    - Run `python scripts/check_llm.py` with your OpenRouter key in your own `.env`/shell.
    - Run one live `file_agent` task via `POST /runs` and document results (model ID, latency, pass/fail, issues) in `docs/LLM_SMOKE_REPORT.md`.
 
@@ -61,4 +61,4 @@ You own **Track B (Phase 5): Real LLM Adapter & Connectivity Smoke Test**.
 python -m pytest tests/unit/test_openai_compat_llm.py -v
 ruff check .
 ```
-Open a PR from `feat/phase5-llm-adapter` targeting `dev`.
+Open a PR from `feat/phase5-llm-adapter` targeting `dev`. You may draft PRs to be created and produce a title and summary for them.
