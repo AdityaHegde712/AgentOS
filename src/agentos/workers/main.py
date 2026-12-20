@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import os
+import selectors
+import sys
 from pathlib import Path
 
 import boto3
@@ -78,7 +80,13 @@ async def run_worker() -> None:
 
 
 def main() -> None:
-    asyncio.run(run_worker())
+    if sys.platform == "win32":
+        asyncio.run(
+            run_worker(),
+            loop_factory=lambda: asyncio.SelectorEventLoop(selectors.SelectSelector()),
+        )
+    else:
+        asyncio.run(run_worker())
 
 
 if __name__ == "__main__":
