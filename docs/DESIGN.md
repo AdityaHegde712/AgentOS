@@ -130,8 +130,9 @@ class Tool(Protocol):
 
 Reference scenarios built on this contract:
 
-1. **Refund Agent**: `read_ticket` (safe), `refund` (side-effect, policy limit), `send_email` (side-effect).
-2. **Mixed Light/Heavy Agent**: 2-step vs. 30-step synthetic tasks for `p50`/`p95` scheduling benchmarks.
+1. **Sandboxed Filesystem Agent (`file_agent`, implemented in v1)**: `search_files` (safe), `read_file` (safe), `edit_file` (side-effect, sandbox boundary check + idempotency key). Verified live end-to-end in [E2E_VERIFICATION_REPORT.md](E2E_VERIFICATION_REPORT.md).
+2. **Mixed Light/Heavy Agent (`mixed_workload_agent`)**: 2-step vs. 30-step synthetic tasks for `p50`/`p95` scheduling benchmarks.
+3. **Refund Agent** *(conceptual walkthrough example above; deferred until task-specific benchmark tools are needed)*.
 
 ### C. Dual-Layer Recovery: Sweeper vs. Reaper
 

@@ -1,71 +1,34 @@
-# AgentOS Execution Plan (2-Track Parallel Split)
+# AgentOS Phase 5 Execution Plan (Real LLM & Reference Benchmarks)
 
-**Goal**: Build a distributed agent execution runtime with durable state, idempotency, retries, quotas, human approval, trajectory logging, and reproducible failure benchmarks.
+*Prior Phase 0–4 plan is archived in `.agent-tasks/archived/phase0-4/PLAN.md`.*
 
-**Track Ownership**:
-- **Track A (Aditya)**: Python scaffolding, structured logging, fault-injection helpers, State Machine, Turn-Based Scheduler/Workers (`W1`–`W8`), Lease Heartbeat/Reaper, and `Tool` / `LLMAdapter` runtime.
-- **Track B (Nitish)**: Docker Compose (Postgres, ElasticMQ, Redis, Prometheus), Prometheus `/metrics` exporter, PostgreSQL schema/repo, FastAPI Control Plane, Stuck-Run Sweeper, Policy Engine, Redis Quotas, Trajectory Logger, and Benchmark Suite.
+**Goal**: Integrate real OpenAI-compatible LLM adapters (OpenAI Luna + OpenRouter free models) and replace simulator-only numbers with live-runtime durability, `pass^k`, and SWE-bench-inspired benchmark evidence.
+
+**Parallel Track Ownership**:
+- **Track A (Aditya)**: Live-runtime benchmark harness, 5–10 task SWE-bench-inspired file-edit suite with deterministic `pytest` grading, τ-bench `pass^k` runner, Temporal/DBOS durability metrics, and final benchmark report.
+- **Track B (Nitish)**: Unified `OpenAICompatibleLLMAdapter` (OpenAI + OpenRouter), `scripts/check_llm.py` connectivity probe, worker env wiring (`LLM_PROVIDER`), and real-LLM smoke test using OpenRouter.
 
 ---
 
-## Phase 0: Shared Observability & Benchmark Groundwork
-- **Track A (Aditya)**:
-  - `pyproject.toml`, `.env.example`, `ruff` & `pytest` config.
-  - `src/agentos/observability/logging.py` (structured JSON logger with `run_id`, `step_no`, `worker_id`, `trace_id`).
-  - `src/agentos/testing/fault_injection.py` (random failure, outage, lost-reply, worker crash).
-- **Track B (Nitish)**:
-  - `docker-compose.yml` + `elasticmq.conf` (PostgreSQL 16, ElasticMQ SQS + DLQ, Redis 7, Prometheus).
-  - `src/agentos/observability/metrics.py` (Prometheus `/metrics` exporter: step duration, retries, active workers, duplicate side effects).
-  - `docs/BENCHMARK_TEMPLATE.md` (standard report format).
+## Track A (Aditya) — `feat/phase5-live-benchmarks`
+- **Scope**:
+  - `benchmarks/tasks/` — Curated 5–10 small sandboxed Python bugfix/edit tasks (text-to-text, deterministic `pytest` grading).
+  - `benchmarks/live_suite.py` — Runs tasks against live PostgreSQL, ElasticMQ, Redis, and `WorkerRunner`:
+    - **Temporal/DBOS metrics**: recovery time (worker crash / lost reply), duplicate side-effect rate (target `0%`), LLM-replay savings, and `p50`/`p95` latency.
+    - **τ-bench `pass^k`**: repeat each task `k=3` times and report all-`k` pass rate.
+  - Update `docs/BENCHMARK_REPORT.md` with live-runtime vs. simulator results using relative links only.
 - **Exit Criteria**:
-  - `docker compose up -d` starts Postgres, ElasticMQ, Redis, and Prometheus cleanly.
-  - Sample service emits structured JSON logs and Prometheus scrapes `/metrics`.
-  - `pytest` passes smoke tests.
+  - All 5–10 tasks pass deterministic grading with `SimulatedLLMAdapter`.
+  - Live durability suite passes with `0` duplicate side effects and produces reproducible JSON/Markdown results.
+  - `python -m pytest -v` and `ruff check .` pass cleanly.
 
-## Phase 1: Walking Skeleton, Control Plane & State Machine
-- **Track A (Aditya)**:
-  - `src/agentos/core/state_machine.py` (`QUEUED`, `RUNNING`, `WAITING_APPROVAL`, `COMPLETED`, `FAILED` transition guard).
-  - `src/agentos/core/interfaces.py` (`Tool` and `LLMAdapter` protocols).
-  - `src/agentos/workers/runner.py` (minimal walking skeleton: pull `run_id` from SQS, run 1 mocked tool with `idempotency_key`, mark `COMPLETED`).
-- **Track B (Nitish)**:
-  - `src/agentos/db/schema.sql` and `src/agentos/db/repository.py` (`runs`, `steps`, `trajectory` tables + async `psycopg` pool).
-  - `src/agentos/api/main.py` (`POST /runs` → `202 Accepted`, `GET /runs/{run_id}`, `POST /runs/{run_id}/cancel`).
-  - `src/agentos/workers/sweeper.py` (Stuck-Run Sweeper: re-enqueues `QUEUED` runs > 2 minutes).
+## Track B (Nitish / Claude) — `feat/phase5-llm-adapter`
+- **Scope**:
+  - `src/agentos/llm/openai_compat.py` — Unified `OpenAICompatibleLLMAdapter` implementing `LLMAdapter` protocol from `src/agentos/core/interfaces.py`.
+  - `scripts/check_llm.py` — CLI connectivity probe listing/verifying configured model against OpenAI or OpenRouter.
+  - Wire `LLM_PROVIDER=simulated|openai|openrouter` selector into `src/agentos/workers/main.py` (without breaking `simulated` default).
+  - Run one real-LLM smoke test on `file_agent` using Nitish's OpenRouter key and record findings in `docs/LLM_SMOKE_REPORT.md`.
 - **Exit Criteria**:
-  - Walking skeleton executes 1 mocked tool end-to-end and survives a mid-step worker kill.
-  - Unit tests verify invalid state transitions are rejected.
-
-## Phase 2: Turn-Based Workers, Idempotency, Policy, Retries & Quotas
-- **Track A (Aditya)**:
-  - Full `W1`–`W8` turn loop in `src/agentos/workers/runner.py` (round-robin hand-back to SQS, LLM Replay from `llm_plan`).
-  - Bounded retries with exponential backoff + jitter and deterministic `idempotency_key = f"{run_id}-step{step_no}"`.
-  - Reference tools & scenarios (`RefundAgent` tools: `read_ticket`, `refund`, `send_email`; `MixedWorkloadAgent`).
-- **Track B (Nitish)**:
-  - `src/agentos/core/policy.py` (`ALLOW`, `BLOCK`, `NEEDS_APPROVAL` rules enforced in code).
-  - `src/agentos/core/quotas.py` (Redis Lua token-bucket rate limiter per `tenant_id:tool_name`).
-  - `src/agentos/db/trajectory.py` (append-only `trajectory` writer for `LLM_PLAN`, `POLICY`, `TOOL_CALL`, `RETRY`).
-- **Exit Criteria**:
-  - Duplicate step delivery executes side effects exactamente once.
-  - Policy engine blocks disallowed tools and routes `refund > $100` to `WAITING_APPROVAL`.
-  - Redis quota exhaustion delays or rejects excess requests.
-
-## Phase 3: Human Approval, Trajectory Logging & Lease Recovery
-- **Track A (Aditya)**:
-  - Async SQS `ChangeMessageVisibility` heartbeat loop in `runner.py`.
-  - `src/agentos/workers/reaper.py` (TTL Lease Reaper flagging stale `IN_PROGRESS` steps).
-- **Track B (Nitish)**:
-  - `POST /runs/{run_id}/approve` and `POST /runs/{run_id}/reject` in `src/agentos/api/main.py`.
-  - `GET /runs/{run_id}/trajectory` endpoint and approval event logging.
-- **Exit Criteria**:
-  - Run pauses at `WAITING_APPROVAL` with zero blocked workers and resumes on approval.
-  - Killing a worker mid-step triggers visibility expiry and automatic recovery without duplicate side effects.
-
-## Phase 4: Failure Injection, Benchmarks & Deliverables
-- **Track A (Aditya)**:
-  - Crash-recovery and scheduling workload generators (light vs. heavy runs, worker `SIGKILL` harness).
-- **Track B (Nitish)**:
-  - `benchmarks/run_suite.py` running the 4 core experiments (Retry, Idempotency, LLM Replay, FIFO vs. Round-Robin) + Quota Burst & Lease Tuning across 3 failure models (`random_20pct`, `outage_10s`, `lost_reply`).
-  - Populate `docs/BENCHMARK_REPORT.md` and `README.md` reproduction steps.
-- **Exit Criteria**:
-  - Automated benchmark suite generates a reproducible comparison table (`p50`, `p95`, completion rate, cost, duplicate rate).
-  - All unit, integration, and end-to-end tests pass.
+  - Unit tests (mocked HTTP via `httpx.MockTransport`) verify request/response parsing and error handling.
+  - `scripts/check_llm.py` succeeds with a real OpenRouter key.
+  - `LLM_PROVIDER=simulated` remains the default with zero regression in existing tests.

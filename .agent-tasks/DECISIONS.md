@@ -1,33 +1,22 @@
-# Architecture Decision Records (ADRs)
+# AgentOS Phase 5 Architecture Decision Records (ADRs)
 
-## ADR-001: Primary Language & Runtime Stack
-- **Status**: Accepted
-- **Decision**: Use Python 3.12+ with `asyncio`, FastAPI (control plane API), and Pydantic v2 (schemas).
-- **Rationale**: Fast iteration, strong async ecosystem, and direct alignment with AI/agentic tooling.
-- **Rejected**: Go or Rust (slower prototyping for agentic schemas).
+*Prior Phase 0–4 ADRs are archived in `.agent-tasks/archived/phase0-4/DECISIONS.md`.*
 
-## ADR-002: State, Queue & Quota Backends (PostgreSQL + SQS + Redis)
+## ADR-006: Unified OpenAI-Compatible LLM Adapter
 - **Status**: Accepted
-- **Decision**:
-  - **PostgreSQL**: Durable state (`runs`, `steps`), idempotency keys, LLM replay cache, and append-only trajectory logs.
-  - **SQS (ElasticMQ locally, AWS SQS in cloud)**: Job queue with native visibility timeouts, heartbeats (`ChangeMessageVisibility`), and Dead-Letter Queue (`maxReceiveCount`).
-  - **Redis**: Low-latency token-bucket rate-limit quotas and worker lease tracking.
-- **Rationale**: Isolates queue polling from Postgres MVCC bloat, leverages battle-tested SQS visibility/DLQ semantics, and keeps rate-limiting fast. Building custom visibility timeout and DLQ logic is bug-prone—even with AI agents writing the code—because handling all edge cases ourselves takes focus away from the core agentic runtime premise of the project.
-- **Rejected**:
-  - PostgreSQL-only (`SKIP LOCKED`): Adds polling latency (50–250ms+) and row-lock contention under high concurrency, and still requires building custom visibility/DLQ logic.
-  - DynamoDB: Lacks SQL aggregations for `p50`/`p95` benchmarks, makes trajectory querying awkward, imposes a 100-item transaction limit, and adds LocalStack/DynamoDB Local friction without clear benefit over PostgreSQL.
+- **Decision**: Implement one `OpenAICompatibleLLMAdapter` using `httpx` that switches `base_url`, `api_key`, and `model` via environment variables (`LLM_PROVIDER`, `LLM_MODEL`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY`).
+- **Rationale**: Covers both OpenAI (Luna models) and OpenRouter (`openrouter/free` endpoints) with zero duplicate client code and no hardcoded rotating model IDs.
+- **Safety**: Never inspect or commit `.env`. Connectivity is verified by running `scripts/check_llm.py`.
 
-## ADR-003: Dual-Write & Crash Recovery Mechanisms
+## ADR-007: Reference Benchmark Standard (3-Layer Lightweight Pipeline)
 - **Status**: Accepted
-- **Decision**: Implement both a **Stuck-Run Sweeper** (re-enqueues `QUEUED` runs older than 2 minutes) and a **TTL Lease Reaper** (recovers `RUNNING` steps whose worker crashed).
-- **Rationale**: Postgres and SQS are separate systems; the sweeper handles API crashes before enqueue, and the reaper/SQS visibility timeout handles worker crashes after dequeue.
+- **Decision**: Combine three industry reference ideas into one deterministic, Docker-free benchmark pipeline:
+  1. **Workload (SWE-bench-inspired, 5–10 tasks)**: Small sandboxed Python files edited via `search_files`, `read_file`, `edit_file` and graded deterministically with `pytest`.
+  2. **Consistency Metric (τ-bench `pass^k`)**: Run each task `k=3`–`5` times and report how often *all* `k` trials pass.
+  3. **Runtime Durability Metrics (Temporal / DBOS)**: Measure recovery time, duplicate side-effect rate (target `0%`), LLM-replay savings, and `p50`/`p95` latency against the live runtime and mixed light/heavy workload.
+- **Rejected**: Full SWE-bench-lite with per-repo Docker images (deferred to AgentBench-R / P7).
 
-## ADR-004: Turn-Based Round-Robin & LLM Replay
+## ADR-008: ElasticMQ Port Hygiene
 - **Status**: Accepted
-- **Decision**: Workers execute one step per turn and re-enqueue unfinished runs (round-robin). Save LLM responses (`PLANNED`) in PostgreSQL before policy checks and tool execution.
-- **Rationale**: Prevents head-of-line blocking (`p50`/`p95` fairness) without knowing run length upfront, and eliminates duplicate LLM calls on crash recovery.
-
-## ADR-005: Local Simulation Environment & Git Workflow
-- **Status**: Accepted
-- **Decision**: Run all services via Docker Compose. Enforce Git Workflow Full Mode (`main` canonical, `dev` integration, feature branches off `dev`).
-- **Rationale**: Reproducible multi-process failure injection and safe 2-person collaboration.
+- **Decision**: Remove unused port `9325` mapping from `docker-compose.yml` and `rest-stats` from `infra/elasticmq.conf`.
+- **Rationale**: `softwaremill/elasticmq-native:1.7.1` only serves SQS RPC on `:9324` and does not expose the `:9325` UI.
