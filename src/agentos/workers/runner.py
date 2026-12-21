@@ -8,7 +8,7 @@ import math
 import time
 from typing import Any
 
-from agentos.core.interfaces import LLMAdapter, LLMPlan, ToolRegistry
+from agentos.core.interfaces import LLMAdapter, LLMError, LLMPlan, ToolRegistry
 from agentos.core.policy import PolicyDecision, evaluate_policy
 from agentos.core.retry import RetryPolicy, retry_async
 from agentos.core.state_machine import RunStatus, StepStatus, make_idempotency_key
@@ -21,6 +21,9 @@ from agentos.observability.metrics import (
 )
 
 logger = get_logger("agentos.worker")
+
+# Capped below the sweeper's 120s threshold so a delayed retry is not enqueued twice.
+MAX_LLM_RETRY_DELAY_S = 90
 
 
 class SQSWorkerQueue:
@@ -90,6 +93,7 @@ class WorkerRunner:
         llm: LLMAdapter,
         tools: ToolRegistry,
         retry_policy: RetryPolicy | None = None,
+        llm_retry_policy: RetryPolicy | None = None,
         quotas: Any | None = None,
         worker_id: str = "worker-1",
         visibility_timeout_s: int = 30,
@@ -102,6 +106,9 @@ class WorkerRunner:
         self.llm = llm
         self.tools = tools
         self.retry_policy = retry_policy or RetryPolicy()
+        self.llm_retry_policy = llm_retry_policy or RetryPolicy(
+            max_attempts=5, base_delay_s=5.0, max_delay_s=60.0, jitter=False
+        )
         self.quotas = quotas
         self.worker_id = worker_id
         self.visibility_timeout_s = visibility_timeout_s
@@ -177,9 +184,14 @@ class WorkerRunner:
         if active_step is not None and active_step.get("llm_plan") is not None:
             plan = LLMPlan.model_validate(active_step["llm_plan"])
         else:
-            plan = await self.llm.plan_next_step(
-                run["agent_name"], run["input_payload"], completed_steps
-            )
+            try:
+                plan = await self.llm.plan_next_step(
+                    run["agent_name"], run["input_payload"], completed_steps
+                )
+            except ValueError as exc:
+                return await self._handle_llm_error(
+                    run_id, step_no, exc, receipt_handle=receipt_handle
+                )
             if not plan.done:
                 await self.repo.upsert_step_plan(
                     run_id, step_no, plan.tool or "", plan.model_dump()
@@ -304,6 +316,52 @@ class WorkerRunner:
         await self.queue.enqueue(run_id)
         await self._delete_if_present(receipt_handle)
         logger.info("step_completed_handed_back", tool=tool_name)
+        return RunStatus.QUEUED
+
+    async def _handle_llm_error(
+        self,
+        run_id: str,
+        step_no: int,
+        error: ValueError,
+        *,
+        receipt_handle: str | None,
+    ) -> RunStatus:
+        """Re-queue the run with backoff if the error may pass, otherwise fail it.
+
+        Attempts are counted from the trajectory so the limit survives worker restarts.
+        """
+        trajectory = await self.repo.get_trajectory(run_id)
+        attempt = 1 + sum(
+            row["event_type"] == "RETRY"
+            and row["step_no"] == step_no
+            and row["payload"].get("stage") == "llm"
+            for row in trajectory
+        )
+        retryable = isinstance(error, LLMError) and error.retryable
+        exhausted = not retryable or attempt >= self.llm_retry_policy.max_attempts
+        await append_trajectory(
+            self.repo,
+            run_id,
+            step_no,
+            "RETRY",
+            {"stage": "llm", "attempt": attempt, "error": str(error), "exhausted": exhausted},
+        )
+
+        if exhausted:
+            await self.repo.update_run_status(run_id, RunStatus.RUNNING, RunStatus.FAILED)
+            await self._delete_if_present(receipt_handle)
+            logger.error("llm_failed", attempt=attempt, error=str(error))
+            return RunStatus.FAILED
+
+        backoff_s = self.llm_retry_policy.compute_delay(attempt)
+        delay_s = min(
+            math.ceil(max(backoff_s, error.retry_after_s or 0.0)), MAX_LLM_RETRY_DELAY_S
+        )
+        STEP_RETRIES_TOTAL.labels(tool="llm", reason=type(error).__name__).inc()
+        await self.repo.update_run_status(run_id, RunStatus.RUNNING, RunStatus.QUEUED)
+        await self.queue.enqueue(run_id, delay_seconds=delay_s)
+        await self._delete_if_present(receipt_handle)
+        logger.warning("llm_retry", attempt=attempt, delay_s=delay_s, error=str(error))
         return RunStatus.QUEUED
 
     async def run_once(self) -> bool:

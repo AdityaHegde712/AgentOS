@@ -39,6 +39,17 @@ class LLMAdapter(Protocol):
     ) -> LLMPlan: ...
 
 
+class LLMError(ValueError):
+    """Raised when an LLMAdapter cannot produce a plan."""
+
+    def __init__(
+        self, message: str, *, retryable: bool, retry_after_s: float | None = None
+    ) -> None:
+        super().__init__(message)
+        self.retryable = retryable
+        self.retry_after_s = retry_after_s
+
+
 class ToolNotFoundError(KeyError):
     """Raised when a requested tool is not registered."""
 
