@@ -206,7 +206,12 @@ class WorkerRunner:
                 )
 
         if plan.done:
-            await self.repo.update_run_status(run_id, RunStatus.RUNNING, RunStatus.COMPLETED)
+            await self.repo.update_run_status(
+                run_id,
+                RunStatus.RUNNING,
+                RunStatus.COMPLETED,
+                final_answer=plan.final_answer,
+            )
             await self._delete_if_present(receipt_handle)
             logger.info("run_completed")
             return RunStatus.COMPLETED

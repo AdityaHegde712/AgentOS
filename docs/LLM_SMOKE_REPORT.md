@@ -38,8 +38,8 @@ The model edited first and then read the file to confirm the change.
    errors, so the worker exited with the run stuck in `RUNNING`. It now re-queues transient errors
    with backoff (up to 5 attempts) and fails the run on permanent ones. Covered by unit tests with
    simulated errors, not by a live rate limit.
-3. **The final answer is not stored.** `WorkerRunner` marks the run `COMPLETED` without saving
-   `final_answer`.
+3. **The final answer was not stored (fixed after this run).** It is now saved in
+   `runs.final_answer` and returned by `GET /runs/{run_id}`.
 4. **Cost budget depends on the provider.** The adapter records `usage.cost` when the response has
    it and `0.0` otherwise.
 
