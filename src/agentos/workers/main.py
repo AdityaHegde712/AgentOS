@@ -14,7 +14,7 @@ from redis.asyncio import Redis
 from agentos.core.interfaces import ToolRegistry
 from agentos.core.quotas import RedisTokenBucket
 from agentos.db.repository import Repository
-from agentos.llm.simulated import SimulatedLLMAdapter
+from agentos.llm.openai_compat import build_llm_adapter_from_env
 from agentos.observability.logging import configure_logging, get_logger
 from agentos.observability.metrics import start_metrics_server
 from agentos.tools.filesystem import EditFileTool, ReadFileTool, SearchFilesTool
@@ -58,7 +58,7 @@ async def run_worker() -> None:
     runner = WorkerRunner(
         repo=repo,
         queue=SQSWorkerQueue(sqs_client, sqs_queue_url),
-        llm=SimulatedLLMAdapter(),
+        llm=build_llm_adapter_from_env(),
         tools=tools,
         quotas=RedisTokenBucket(redis_client, capacity=20, refill_per_second=20.0),
         worker_id=os.environ.get("WORKER_ID", "worker-1"),
