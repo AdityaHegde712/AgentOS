@@ -65,6 +65,7 @@ async def test_worker_runner_e2e_with_postgres_elasticmq_and_redis(
         run = await repo.get_run(run_id)
         assert run is not None
         assert run["status"] == RunStatus.COMPLETED.value
+        assert run["final_answer"] == "Updated 'doc.txt' successfully."
         assert len(run["steps"]) == 3
         assert target.read_text(encoding="utf-8") == "status=DONE"
 
