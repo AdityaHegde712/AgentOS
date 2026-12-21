@@ -34,9 +34,10 @@ The model edited first and then read the file to confirm the change.
 
 1. **Nemotron Ultra was unavailable.** `nvidia/nemotron-3-ultra-550b-a55b:free` returned HTTP 400
    `DEGRADED function cannot be invoked` on all four probes, so Lightning was used instead.
-2. **LLM errors stop the worker (not exercised in this run).** The adapter raises `ValueError` on
-   HTTP errors and malformed JSON. `WorkerRunner` does not catch it, so the worker process would
-   exit with the run left in `RUNNING`.
+2. **LLM errors stopped the worker (fixed after this run).** `WorkerRunner` did not catch adapter
+   errors, so the worker exited with the run stuck in `RUNNING`. It now re-queues transient errors
+   with backoff (up to 5 attempts) and fails the run on permanent ones. Covered by unit tests with
+   simulated errors, not by a live rate limit.
 3. **The final answer is not stored.** `WorkerRunner` marks the run `COMPLETED` without saving
    `final_answer`.
 4. **Cost budget depends on the provider.** The adapter records `usage.cost` when the response has

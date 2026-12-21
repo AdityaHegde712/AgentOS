@@ -7,8 +7,9 @@ import os
 from typing import Any
 
 import httpx
+from pydantic import ValidationError
 
-from agentos.core.interfaces import LLMAdapter, LLMPlan
+from agentos.core.interfaces import LLMAdapter, LLMError, LLMPlan
 from agentos.llm.simulated import SimulatedLLMAdapter
 
 PROVIDERS: dict[str, tuple[str, str]] = {
@@ -84,9 +85,11 @@ class OpenAICompatibleLLMAdapter:
         try:
             content = body["choices"][0]["message"]["content"]
         except (KeyError, IndexError, TypeError) as exc:
-            raise ValueError(f"LLM response has no message: {str(body)[:300]}") from exc
+            raise LLMError(
+                f"LLM response has no message: {str(body)[:300]}", retryable=True
+            ) from exc
         if not isinstance(content, str) or not content.strip():
-            raise ValueError("LLM response message is empty")
+            raise LLMError("LLM response message is empty", retryable=True)
         return content, body.get("usage") or {}
 
     async def list_models(self) -> list[str]:
@@ -111,12 +114,18 @@ class OpenAICompatibleLLMAdapter:
                 response.raise_for_status()
                 return response.json()
         except httpx.HTTPStatusError as exc:
-            detail = exc.response.text[:300]
-            raise ValueError(f"LLM HTTP {exc.response.status_code}: {detail}") from exc
+            status = exc.response.status_code
+            raise LLMError(
+                f"LLM HTTP {status}: {exc.response.text[:300]}",
+                retryable=status in (408, 429) or status >= 500,
+                retry_after_s=_retry_after_seconds(exc.response),
+            ) from exc
         except httpx.HTTPError as exc:
-            raise ValueError(f"LLM request failed: {type(exc).__name__}: {exc}") from exc
+            raise LLMError(
+                f"LLM request failed: {type(exc).__name__}: {exc}", retryable=True
+            ) from exc
         except json.JSONDecodeError as exc:
-            raise ValueError("LLM provider returned a non-JSON response") from exc
+            raise LLMError("LLM provider returned a non-JSON response", retryable=True) from exc
 
 
 def build_llm_adapter_from_env() -> LLMAdapter:
@@ -134,6 +143,14 @@ def build_llm_adapter_from_env() -> LLMAdapter:
         api_key=_require_env(key_var, provider),
         model=_require_env("LLM_MODEL", provider),
     )
+
+
+def _retry_after_seconds(response: httpx.Response) -> float | None:
+    """Read a numeric Retry-After header; the HTTP-date form is ignored."""
+    try:
+        return float(response.headers["Retry-After"])
+    except (KeyError, ValueError):
+        return None
 
 
 def _require_env(name: str, provider: str) -> str:
@@ -159,14 +176,17 @@ def _parse_plan(content: str, *, cost_usd: float) -> LLMPlan:
     try:
         data = json.loads(text)
     except json.JSONDecodeError as exc:
-        raise ValueError(f"LLM reply is not JSON: {content[:300]}") from exc
+        raise LLMError(f"LLM reply is not JSON: {content[:300]}", retryable=True) from exc
     if not isinstance(data, dict):
-        raise ValueError(f"LLM reply is not a JSON object: {content[:300]}")
+        raise LLMError(f"LLM reply is not a JSON object: {content[:300]}", retryable=True)
 
     if data.get("args") is None:
         data["args"] = {}
     # The cost comes from the provider, never from the model's own reply.
-    plan = LLMPlan.model_validate({**data, "cost_usd": cost_usd})
+    try:
+        plan = LLMPlan.model_validate({**data, "cost_usd": cost_usd})
+    except ValidationError as exc:
+        raise LLMError(f"LLM reply does not match LLMPlan: {exc}", retryable=True) from exc
     if not plan.done and plan.tool not in TOOL_ARGS:
-        raise ValueError(f"LLM chose an unknown tool: {plan.tool!r}")
+        raise LLMError(f"LLM chose an unknown tool: {plan.tool!r}", retryable=True)
     return plan
