@@ -55,10 +55,11 @@ async def run_worker() -> None:
     tools.register(ReadFileTool(root_dir=sandbox_dir))
     tools.register(EditFileTool(root_dir=sandbox_dir))
 
+    llm = build_llm_adapter_from_env()
     runner = WorkerRunner(
         repo=repo,
         queue=SQSWorkerQueue(sqs_client, sqs_queue_url),
-        llm=build_llm_adapter_from_env(),
+        llm=llm,
         tools=tools,
         quotas=RedisTokenBucket(redis_client, capacity=20, refill_per_second=20.0),
         worker_id=os.environ.get("WORKER_ID", "worker-1"),
@@ -75,6 +76,8 @@ async def run_worker() -> None:
     try:
         await runner.run_forever()
     finally:
+        if hasattr(llm, "aclose"):
+            await llm.aclose()
         await redis_client.aclose()
         await repo.close()
 

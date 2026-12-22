@@ -109,13 +109,17 @@ async def _run_task_trial(
         await worker_queue.enqueue(run_id)
 
         t0 = time.monotonic()
-        for _ in range(max_turns):
-            processed = await runner.run_once()
-            if not processed:
-                break
-            run = await repo.get_run(run_id)
-            if run and run["status"] in (RunStatus.COMPLETED.value, RunStatus.FAILED.value):
-                break
+        try:
+            for _ in range(max_turns):
+                processed = await runner.run_once()
+                if not processed:
+                    break
+                run = await repo.get_run(run_id)
+                if run and run["status"] in (RunStatus.COMPLETED.value, RunStatus.FAILED.value):
+                    break
+        finally:
+            if hasattr(llm, "aclose"):
+                await llm.aclose()
         latency_ms = round((time.monotonic() - t0) * 1000, 2)
 
         run = await repo.get_run(run_id)

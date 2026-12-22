@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 from typing import Any
@@ -57,6 +58,30 @@ class OpenAICompatibleLLMAdapter:
         self._api_key = api_key
         self._timeout_s = timeout_s
         self._transport = transport
+        self._client: httpx.AsyncClient | None = None
+        self._client_loop: asyncio.AbstractEventLoop | None = None
+
+    def _get_client(self) -> httpx.AsyncClient:
+        loop = asyncio.get_running_loop()
+        if (
+            self._client is None
+            or self._client.is_closed
+            or self._client_loop is not loop
+        ):
+            self._client = httpx.AsyncClient(
+                timeout=self._timeout_s,
+                transport=self._transport,
+                limits=httpx.Limits(keepalive_expiry=30.0),
+            )
+            self._client_loop = loop
+        return self._client
+
+    async def aclose(self) -> None:
+        """Close the underlying persistent HTTP client, if initialized."""
+        if self._client is not None and not self._client.is_closed:
+            await self._client.aclose()
+        self._client = None
+        self._client_loop = None
 
     async def plan_next_step(
         self,
@@ -102,17 +127,15 @@ class OpenAICompatibleLLMAdapter:
 
     async def _request(self, method: str, path: str, **kwargs: Any) -> Any:
         try:
-            async with httpx.AsyncClient(
-                timeout=self._timeout_s, transport=self._transport
-            ) as client:
-                response = await client.request(
-                    method,
-                    f"{self.base_url}{path}",
-                    headers={"Authorization": f"Bearer {self._api_key}"},
-                    **kwargs,
-                )
-                response.raise_for_status()
-                return response.json()
+            client = self._get_client()
+            response = await client.request(
+                method,
+                f"{self.base_url}{path}",
+                headers={"Authorization": f"Bearer {self._api_key}"},
+                **kwargs,
+            )
+            response.raise_for_status()
+            return response.json()
         except httpx.HTTPStatusError as exc:
             status = exc.response.status_code
             raise LLMError(
