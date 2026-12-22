@@ -157,3 +157,50 @@ def test_incomplete_env_raises_value_error(
 
     with pytest.raises(ValueError):
         build_llm_adapter_from_env()
+
+
+async def test_persistent_httpx_client_reused_and_closed() -> None:
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps(
+                                {
+                                    "tool": "read_file",
+                                    "args": {"path": "a.py"},
+                                    "done": False,
+                                    "final_answer": None,
+                                }
+                            )
+                        }
+                    }
+                ],
+                "usage": {"cost": 0.0},
+            },
+        )
+
+    adapter = OpenAICompatibleLLMAdapter(
+        base_url="https://api.example.com/v1",
+        api_key="test-key",
+        model="test-model",
+        transport=httpx.MockTransport(handler),
+    )
+    await adapter.plan_next_step("file_agent", {"path": "a.py"}, [])
+    first_client = adapter._client
+    assert first_client is not None
+    assert not first_client.is_closed
+
+    await adapter.plan_next_step("file_agent", {"path": "a.py"}, [])
+    assert adapter._client is first_client
+    assert calls == 2
+
+    await adapter.aclose()
+    assert first_client.is_closed
+    assert adapter._client is None
