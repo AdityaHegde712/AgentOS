@@ -22,13 +22,19 @@ from pathlib import Path
 from typing import Any
 
 import boto3
+from dotenv import load_dotenv
 from redis.asyncio import Redis
 
-from agentos.core.interfaces import LLMPlan, ToolRegistry
+from agentos.core.interfaces import LLMAdapter, LLMPlan, ToolRegistry
 from agentos.core.quotas import RedisTokenBucket
 from agentos.core.retry import RetryPolicy
 from agentos.core.state_machine import RunStatus
 from agentos.db.repository import Repository
+from agentos.llm.openai_compat import (
+    PROVIDERS,
+    OpenAICompatibleLLMAdapter,
+    build_llm_adapter_from_env,
+)
 from agentos.llm.simulated import SimulatedLLMAdapter
 from agentos.testing.fault_injection import LostReplyInjector
 from agentos.tools.filesystem import EditFileTool, ReadFileTool, SearchFilesTool
@@ -62,6 +68,12 @@ def _build_fs_registry(root: Path, edit_tool: EditFileTool | None = None) -> Too
     return reg
 
 
+def _describe_llm(llm: LLMAdapter) -> str:
+    if isinstance(llm, OpenAICompatibleLLMAdapter):
+        return f"{llm.__class__.__name__}({llm.model})"
+    return llm.__class__.__name__
+
+
 async def _run_task_trial(
     *,
     repo: Repository,
@@ -69,12 +81,20 @@ async def _run_task_trial(
     quotas: RedisTokenBucket,
     task: CodingTask,
     trial_idx: int,
+    llm_factory: Any = SimulatedLLMAdapter,
 ) -> dict[str, Any]:
     with tempfile.TemporaryDirectory(prefix=f"agentos-{task.task_id}-") as tmp:
         sandbox = Path(tmp)
         materialize_task(task, sandbox)
 
-        llm = SimulatedLLMAdapter()
+        llm: LLMAdapter = llm_factory()
+        is_simulated = isinstance(llm, SimulatedLLMAdapter)
+        task_input = (
+            task.to_file_agent_input()
+            if is_simulated
+            else {"task": task.description, "path": task.filename}
+        )
+        max_turns = 6 if is_simulated else 12
         runner = WorkerRunner(
             repo=repo,
             queue=worker_queue,
@@ -85,11 +105,11 @@ async def _run_task_trial(
         )
 
         run_id = f"bench-{task.task_id}-t{trial_idx}-{uuid.uuid4().hex[:6]}"
-        await repo.create_run(run_id, "file_agent", task.to_file_agent_input())
+        await repo.create_run(run_id, "file_agent", task_input)
         await worker_queue.enqueue(run_id)
 
         t0 = time.monotonic()
-        for _ in range(6):
+        for _ in range(max_turns):
             processed = await runner.run_once()
             if not processed:
                 break
@@ -109,7 +129,7 @@ async def _run_task_trial(
             "completed": completed,
             "passed": completed and graded_pass,
             "latency_ms": latency_ms,
-            "llm_calls": llm.calls_made,
+            "llm_calls": getattr(llm, "calls_made", len(run["steps"]) if run else 0),
             "grader_output": output.splitlines()[-1] if output else "",
         }
 
@@ -237,6 +257,41 @@ async def _run_durability_suite(
     return results
 
 
+def _resolve_llm_entries(matrix_path: Path | None) -> list[tuple[str, Any]]:
+    """Return list of (label, llm_factory) pairs from matrix JSON or env fallback."""
+    if matrix_path is not None and matrix_path.exists():
+        raw = json.loads(matrix_path.read_text(encoding="utf-8"))
+        entries: list[tuple[str, Any]] = []
+        for provider, models in raw.items():
+            if provider not in PROVIDERS:
+                raise ValueError(f"Unknown provider '{provider}' in {matrix_path}")
+            base_url, key_env = PROVIDERS[provider]
+            api_key = os.environ.get(key_env, "").strip()
+            if not api_key:
+                raise ValueError(f"{key_env} must be set for matrix provider '{provider}'")
+            for model in models:
+                label = f"{provider}/{model}"
+
+                def _factory(
+                    _base: str = base_url,
+                    _key: str = api_key,
+                    _model: str = model,
+                ) -> OpenAICompatibleLLMAdapter:
+                    return OpenAICompatibleLLMAdapter(
+                        base_url=_base,
+                        api_key=_key,
+                        model=_model,
+                    )
+
+                entries.append((label, _factory))
+        if entries:
+            return entries
+        return [("SimulatedLLMAdapter", SimulatedLLMAdapter)]
+
+    llm = build_llm_adapter_from_env()
+    return [(_describe_llm(llm), build_llm_adapter_from_env)]
+
+
 def _render_markdown(payload: dict[str, Any]) -> str:
     summary = payload["task_summary"]
     lines = [
@@ -245,30 +300,26 @@ def _render_markdown(payload: dict[str, Any]) -> str:
         "**Pipeline**: SWE-bench-inspired 6-task suite + τ-bench `pass^k` "
         "+ Temporal/DBOS durability.",
         "**Runtime**: Live PostgreSQL, ElasticMQ SQS, Redis Token Bucket, and `WorkerRunner`.",
-        f"**LLM Adapter**: `{payload['llm_adapter']}` | "
         f"**Trials per task (`k`)**: `{summary['k']}`",
         "",
         "---",
         "",
-        "## 1. SWE-bench-Inspired Suite & τ-bench `pass^k`",
+        "## 1. Multi-Model SWE-bench-Inspired Suite & τ-bench `pass^k`",
         "",
-        f"- **`pass@1`**: `{summary['pass_at_1']:.1%}`",
-        f"- **`pass^{summary['k']}`** (all trials passed): `{summary['pass_hat_k']:.1%}`",
-        f"- **Latency**: `p50 = {summary['p50_ms']} ms`, `p95 = {summary['p95_ms']} ms`",
-        "",
-        "| Task ID | Trials Passed | pass^k | Median Latency (ms) |",
-        "| :--- | :---: | :---: | :---: |",
+        "| Model | pass@1 | pass^k | p50 (ms) | p95 (ms) |",
+        "| :--- | :---: | :---: | :---: | :---: |",
     ]
-    for row in payload["per_task"]:
+    for m in payload.get("models", []):
+        ms = m["task_summary"]
         lines.append(
-            f"| `{row['task_id']}` | {row['passed']}/{summary['k']} | "
-            f"{'PASS' if row['all_passed'] else 'FAIL'} | {row['p50_ms']} |"
+            f"| `{m['model']}` | {ms['pass_at_1']:.1%} | {ms['pass_hat_k']:.1%} | "
+            f"{ms['p50_ms']} | {ms['p95_ms']} |"
         )
 
     lines.extend(
         [
             "",
-            "## 2. Temporal / DBOS Durability & Recovery Suite",
+            "## 2. Temporal / DBOS Durability & Recovery Suite (Simulated Baseline)",
             "",
             "| Experiment | Policy | Status | Key Metric | Latency / Recovery (ms) |",
             "| :--- | :--- | :--- | :--- | :---: |",
@@ -292,16 +343,14 @@ def _render_markdown(payload: dict[str, Any]) -> str:
         [
             "",
             "## 3. Limitations",
-            "- Default run uses `SimulatedLLMAdapter` "
-            "(deterministic baseline, zero model variance).",
-            "- Real-LLM `pass^k` runs require Track B's `OpenAICompatibleLLMAdapter`.",
+            "- Durability ablations use `SimulatedLLMAdapter` (deterministic, zero-cost).",
             "- Task suite is intentionally small (6 standalone Python modules) "
             "rather than full SWE-bench-lite Docker repos.",
             "",
             "## 4. Reproduce",
             "```bash",
             "docker compose up -d",
-            "python -m benchmarks.live_suite --k 3 --md-out docs/LIVE_BENCHMARK_REPORT.md",
+            "python -m benchmarks.live_suite --matrix benchmarks/matrix.json --k 3",
             "```",
             "",
         ]
@@ -309,10 +358,19 @@ def _render_markdown(payload: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-async def run_live_suite(*, k: int, json_out: Path, md_out: Path) -> dict[str, Any]:
+async def run_live_suite(
+    *,
+    k: int,
+    json_out: Path,
+    md_out: Path,
+    matrix_path: Path | None = None,
+) -> dict[str, Any]:
+    load_dotenv()
     dsn = os.environ.get("POSTGRES_DSN", "postgresql://agentos:agentos@localhost:5432/agentos")
     sqs_endpoint = os.environ.get("SQS_ENDPOINT_URL", "http://localhost:9324")
     redis_url = os.environ.get("REDIS_URL", "redis://localhost:6379/0")
+
+    entries = _resolve_llm_entries(matrix_path)
 
     repo = await Repository.connect(dsn)
     await repo.init_schema()
@@ -330,32 +388,52 @@ async def run_live_suite(*, k: int, json_out: Path, md_out: Path) -> dict[str, A
     quotas = RedisTokenBucket(redis_client, capacity=50, refill_per_second=50.0)
 
     try:
-        trials: list[dict[str, Any]] = []
-        per_task: list[dict[str, Any]] = []
-        for task in TASKS:
-            task_trials = []
-            for idx in range(1, k + 1):
-                res = await _run_task_trial(
-                    repo=repo,
-                    worker_queue=worker_queue,
-                    quotas=quotas,
-                    task=task,
-                    trial_idx=idx,
+        model_results: list[dict[str, Any]] = []
+        for label, factory in entries:
+            print(f"[live_suite] running {len(TASKS)} tasks x k={k} for {label}", flush=True)
+            trials: list[dict[str, Any]] = []
+            per_task: list[dict[str, Any]] = []
+            for task in TASKS:
+                task_trials = []
+                for idx in range(1, k + 1):
+                    res = await _run_task_trial(
+                        repo=repo,
+                        worker_queue=worker_queue,
+                        quotas=quotas,
+                        task=task,
+                        trial_idx=idx,
+                        llm_factory=factory,
+                    )
+                    trials.append(res)
+                    task_trials.append(res)
+                passed_count = sum(1 for t in task_trials if t["passed"])
+                per_task.append(
+                    {
+                        "task_id": task.task_id,
+                        "passed": passed_count,
+                        "all_passed": passed_count == k,
+                        "p50_ms": round(percentile([t["latency_ms"] for t in task_trials], 50), 2),
+                    }
                 )
-                trials.append(res)
-                task_trials.append(res)
-            passed_count = sum(1 for t in task_trials if t["passed"])
-            per_task.append(
+            all_latencies = [t["latency_ms"] for t in trials]
+            first_trials = [t for t in trials if t["trial"] == 1]
+            model_results.append(
                 {
-                    "task_id": task.task_id,
-                    "passed": passed_count,
-                    "all_passed": passed_count == k,
-                    "p50_ms": round(percentile([t["latency_ms"] for t in task_trials], 50), 2),
+                    "model": label,
+                    "task_summary": {
+                        "num_tasks": len(TASKS),
+                        "k": k,
+                        "pass_at_1": sum(1 for t in first_trials if t["passed"])
+                        / len(first_trials),
+                        "pass_hat_k": sum(1 for r in per_task if r["all_passed"]) / len(per_task),
+                        "p50_ms": round(percentile(all_latencies, 50), 2),
+                        "p95_ms": round(percentile(all_latencies, 95), 2),
+                    },
+                    "per_task": per_task,
+                    "trials": trials,
                 }
             )
 
-        all_latencies = [t["latency_ms"] for t in trials]
-        first_trials = [t for t in trials if t["trial"] == 1]
         durability = await _run_durability_suite(
             repo=repo,
             worker_queue=worker_queue,
@@ -363,17 +441,11 @@ async def run_live_suite(*, k: int, json_out: Path, md_out: Path) -> dict[str, A
         )
 
         payload = {
-            "llm_adapter": "SimulatedLLMAdapter",
-            "task_summary": {
-                "num_tasks": len(TASKS),
-                "k": k,
-                "pass_at_1": sum(1 for t in first_trials if t["passed"]) / len(first_trials),
-                "pass_hat_k": sum(1 for r in per_task if r["all_passed"]) / len(per_task),
-                "p50_ms": round(percentile(all_latencies, 50), 2),
-                "p95_ms": round(percentile(all_latencies, 95), 2),
-            },
-            "per_task": per_task,
-            "trials": trials,
+            "llm_adapter": model_results[0]["model"],
+            "task_summary": model_results[0]["task_summary"],
+            "per_task": model_results[0]["per_task"],
+            "trials": model_results[0]["trials"],
+            "models": model_results,
             "durability": durability,
         }
 
@@ -392,6 +464,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Run AgentOS live-runtime benchmark suite.")
     parser.add_argument("--k", type=int, default=3, help="Trials per task for pass^k.")
     parser.add_argument(
+        "--matrix",
+        type=Path,
+        default=None,
+        help="Optional JSON matrix mapping provider -> list of model IDs.",
+    )
+    parser.add_argument(
         "--json-out",
         type=Path,
         default=Path("benchmarks/results/live_results.json"),
@@ -403,7 +481,12 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    coro = run_live_suite(k=args.k, json_out=args.json_out, md_out=args.md_out)
+    coro = run_live_suite(
+        k=args.k,
+        json_out=args.json_out,
+        md_out=args.md_out,
+        matrix_path=args.matrix,
+    )
     if sys.platform == "win32":
         asyncio.run(
             coro,
