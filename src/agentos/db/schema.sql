@@ -7,6 +7,9 @@ CREATE TABLE IF NOT EXISTS runs (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Added after the first release; ALTER also upgrades existing databases.
+ALTER TABLE runs ADD COLUMN IF NOT EXISTS final_answer TEXT;
+
 CREATE TABLE IF NOT EXISTS steps (
     run_id TEXT NOT NULL REFERENCES runs(run_id),
     step_no INT NOT NULL,

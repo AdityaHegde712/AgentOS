@@ -1,0 +1,498 @@
+{
+  "llm_adapter": "openai/gpt-6-luna",
+  "task_summary": {
+    "num_tasks": 6,
+    "k": 3,
+    "pass_at_1": 1.0,
+    "pass_hat_k": 1.0,
+    "p50_ms": 4058.65,
+    "p95_ms": 5680.97
+  },
+  "per_task": [
+    {
+      "task_id": "fix-off-by-one-slice",
+      "passed": 3,
+      "all_passed": true,
+      "p50_ms": 3958.66
+    },
+    {
+      "task_id": "fix-empty-list-mean",
+      "passed": 3,
+      "all_passed": true,
+      "p50_ms": 3946.97
+    },
+    {
+      "task_id": "fix-clamp-bounds",
+      "passed": 3,
+      "all_passed": true,
+      "p50_ms": 3786.69
+    },
+    {
+      "task_id": "fix-dedupe-preserve-order",
+      "passed": 3,
+      "all_passed": true,
+      "p50_ms": 4006.69
+    },
+    {
+      "task_id": "fix-parse-port-validation",
+      "passed": 3,
+      "all_passed": true,
+      "p50_ms": 4806.29
+    },
+    {
+      "task_id": "fix-retry-cap-bound",
+      "passed": 3,
+      "all_passed": true,
+      "p50_ms": 4650.14
+    }
+  ],
+  "trials": [
+    {
+      "task_id": "fix-off-by-one-slice",
+      "trial": 1,
+      "run_id": "bench-fix-off-by-one-slice-t1-89c6bf",
+      "completed": true,
+      "passed": true,
+      "latency_ms": 4554.44,
+      "llm_calls": 2,
+      "grader_output": "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+    },
+    {
+      "task_id": "fix-off-by-one-slice",
+      "trial": 2,
+      "run_id": "bench-fix-off-by-one-slice-t2-c41ab3",
+      "completed": true,
+      "passed": true,
+      "latency_ms": 3958.66,
+      "llm_calls": 2,
+      "grader_output": "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+    },
+    {
+      "task_id": "fix-off-by-one-slice",
+      "trial": 3,
+      "run_id": "bench-fix-off-by-one-slice-t3-259422",
+      "completed": true,
+      "passed": true,
+      "latency_ms": 3570.1,
+      "llm_calls": 2,
+      "grader_output": "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+    },
+    {
+      "task_id": "fix-empty-list-mean",
+      "trial": 1,
+      "run_id": "bench-fix-empty-list-mean-t1-4135d7",
+      "completed": true,
+      "passed": true,
+      "latency_ms": 3826.26,
+      "llm_calls": 2,
+      "grader_output": "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+    },
+    {
+      "task_id": "fix-empty-list-mean",
+      "trial": 2,
+      "run_id": "bench-fix-empty-list-mean-t2-34f805",
+      "completed": true,
+      "passed": true,
+      "latency_ms": 3949.65,
+      "llm_calls": 2,
+      "grader_output": "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+    },
+    {
+      "task_id": "fix-empty-list-mean",
+      "trial": 3,
+      "run_id": "bench-fix-empty-list-mean-t3-09d825",
+      "completed": true,
+      "passed": true,
+      "latency_ms": 3946.97,
+      "llm_calls": 2,
+      "grader_output": "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+    },
+    {
+      "task_id": "fix-clamp-bounds",
+      "trial": 1,
+      "run_id": "bench-fix-clamp-bounds-t1-bc054e",
+      "completed": true,
+      "passed": true,
+      "latency_ms": 3786.69,
+      "llm_calls": 2,
+      "grader_output": "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+    },
+    {
+      "task_id": "fix-clamp-bounds",
+      "trial": 2,
+      "run_id": "bench-fix-clamp-bounds-t2-260286",
+      "completed": true,
+      "passed": true,
+      "latency_ms": 3566.73,
+      "llm_calls": 2,
+      "grader_output": "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+    },
+    {
+      "task_id": "fix-clamp-bounds",
+      "trial": 3,
+      "run_id": "bench-fix-clamp-bounds-t3-2e0923",
+      "completed": true,
+      "passed": true,
+      "latency_ms": 4110.62,
+      "llm_calls": 2,
+      "grader_output": "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+    },
+    {
+      "task_id": "fix-dedupe-preserve-order",
+      "trial": 1,
+      "run_id": "bench-fix-dedupe-preserve-order-t1-9e3309",
+      "completed": true,
+      "passed": true,
+      "latency_ms": 4146.88,
+      "llm_calls": 2,
+      "grader_output": "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+    },
+    {
+      "task_id": "fix-dedupe-preserve-order",
+      "trial": 2,
+      "run_id": "bench-fix-dedupe-preserve-order-t2-f1124a",
+      "completed": true,
+      "passed": true,
+      "latency_ms": 3534.8,
+      "llm_calls": 2,
+      "grader_output": "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+    },
+    {
+      "task_id": "fix-dedupe-preserve-order",
+      "trial": 3,
+      "run_id": "bench-fix-dedupe-preserve-order-t3-c7801e",
+      "completed": true,
+      "passed": true,
+      "latency_ms": 4006.69,
+      "llm_calls": 2,
+      "grader_output": "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+    },
+    {
+      "task_id": "fix-parse-port-validation",
+      "trial": 1,
+      "run_id": "bench-fix-parse-port-validation-t1-714ce0",
+      "completed": true,
+      "passed": true,
+      "latency_ms": 5958.01,
+      "llm_calls": 2,
+      "grader_output": "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+    },
+    {
+      "task_id": "fix-parse-port-validation",
+      "trial": 2,
+      "run_id": "bench-fix-parse-port-validation-t2-92789f",
+      "completed": true,
+      "passed": true,
+      "latency_ms": 4411.09,
+      "llm_calls": 2,
+      "grader_output": "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+    },
+    {
+      "task_id": "fix-parse-port-validation",
+      "trial": 3,
+      "run_id": "bench-fix-parse-port-validation-t3-5a054c",
+      "completed": true,
+      "passed": true,
+      "latency_ms": 4806.29,
+      "llm_calls": 2,
+      "grader_output": "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+    },
+    {
+      "task_id": "fix-retry-cap-bound",
+      "trial": 1,
+      "run_id": "bench-fix-retry-cap-bound-t1-79b367",
+      "completed": true,
+      "passed": true,
+      "latency_ms": 5632.08,
+      "llm_calls": 2,
+      "grader_output": "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+    },
+    {
+      "task_id": "fix-retry-cap-bound",
+      "trial": 2,
+      "run_id": "bench-fix-retry-cap-bound-t2-4718f9",
+      "completed": true,
+      "passed": true,
+      "latency_ms": 4650.14,
+      "llm_calls": 2,
+      "grader_output": "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+    },
+    {
+      "task_id": "fix-retry-cap-bound",
+      "trial": 3,
+      "run_id": "bench-fix-retry-cap-bound-t3-b7f515",
+      "completed": true,
+      "passed": true,
+      "latency_ms": 4282.59,
+      "llm_calls": 2,
+      "grader_output": "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+    }
+  ],
+  "models": [
+    {
+      "model": "openai/gpt-6-luna",
+      "task_summary": {
+        "num_tasks": 6,
+        "k": 3,
+        "pass_at_1": 1.0,
+        "pass_hat_k": 1.0,
+        "p50_ms": 4058.65,
+        "p95_ms": 5680.97
+      },
+      "per_task": [
+        {
+          "task_id": "fix-off-by-one-slice",
+          "passed": 3,
+          "all_passed": true,
+          "p50_ms": 3958.66
+        },
+        {
+          "task_id": "fix-empty-list-mean",
+          "passed": 3,
+          "all_passed": true,
+          "p50_ms": 3946.97
+        },
+        {
+          "task_id": "fix-clamp-bounds",
+          "passed": 3,
+          "all_passed": true,
+          "p50_ms": 3786.69
+        },
+        {
+          "task_id": "fix-dedupe-preserve-order",
+          "passed": 3,
+          "all_passed": true,
+          "p50_ms": 4006.69
+        },
+        {
+          "task_id": "fix-parse-port-validation",
+          "passed": 3,
+          "all_passed": true,
+          "p50_ms": 4806.29
+        },
+        {
+          "task_id": "fix-retry-cap-bound",
+          "passed": 3,
+          "all_passed": true,
+          "p50_ms": 4650.14
+        }
+      ],
+      "trials": [
+        {
+          "task_id": "fix-off-by-one-slice",
+          "trial": 1,
+          "run_id": "bench-fix-off-by-one-slice-t1-89c6bf",
+          "completed": true,
+          "passed": true,
+          "latency_ms": 4554.44,
+          "llm_calls": 2,
+          "grader_output": "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+        },
+        {
+          "task_id": "fix-off-by-one-slice",
+          "trial": 2,
+          "run_id": "bench-fix-off-by-one-slice-t2-c41ab3",
+          "completed": true,
+          "passed": true,
+          "latency_ms": 3958.66,
+          "llm_calls": 2,
+          "grader_output": "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+        },
+        {
+          "task_id": "fix-off-by-one-slice",
+          "trial": 3,
+          "run_id": "bench-fix-off-by-one-slice-t3-259422",
+          "completed": true,
+          "passed": true,
+          "latency_ms": 3570.1,
+          "llm_calls": 2,
+          "grader_output": "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+        },
+        {
+          "task_id": "fix-empty-list-mean",
+          "trial": 1,
+          "run_id": "bench-fix-empty-list-mean-t1-4135d7",
+          "completed": true,
+          "passed": true,
+          "latency_ms": 3826.26,
+          "llm_calls": 2,
+          "grader_output": "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+        },
+        {
+          "task_id": "fix-empty-list-mean",
+          "trial": 2,
+          "run_id": "bench-fix-empty-list-mean-t2-34f805",
+          "completed": true,
+          "passed": true,
+          "latency_ms": 3949.65,
+          "llm_calls": 2,
+          "grader_output": "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+        },
+        {
+          "task_id": "fix-empty-list-mean",
+          "trial": 3,
+          "run_id": "bench-fix-empty-list-mean-t3-09d825",
+          "completed": true,
+          "passed": true,
+          "latency_ms": 3946.97,
+          "llm_calls": 2,
+          "grader_output": "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+        },
+        {
+          "task_id": "fix-clamp-bounds",
+          "trial": 1,
+          "run_id": "bench-fix-clamp-bounds-t1-bc054e",
+          "completed": true,
+          "passed": true,
+          "latency_ms": 3786.69,
+          "llm_calls": 2,
+          "grader_output": "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+        },
+        {
+          "task_id": "fix-clamp-bounds",
+          "trial": 2,
+          "run_id": "bench-fix-clamp-bounds-t2-260286",
+          "completed": true,
+          "passed": true,
+          "latency_ms": 3566.73,
+          "llm_calls": 2,
+          "grader_output": "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+        },
+        {
+          "task_id": "fix-clamp-bounds",
+          "trial": 3,
+          "run_id": "bench-fix-clamp-bounds-t3-2e0923",
+          "completed": true,
+          "passed": true,
+          "latency_ms": 4110.62,
+          "llm_calls": 2,
+          "grader_output": "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+        },
+        {
+          "task_id": "fix-dedupe-preserve-order",
+          "trial": 1,
+          "run_id": "bench-fix-dedupe-preserve-order-t1-9e3309",
+          "completed": true,
+          "passed": true,
+          "latency_ms": 4146.88,
+          "llm_calls": 2,
+          "grader_output": "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+        },
+        {
+          "task_id": "fix-dedupe-preserve-order",
+          "trial": 2,
+          "run_id": "bench-fix-dedupe-preserve-order-t2-f1124a",
+          "completed": true,
+          "passed": true,
+          "latency_ms": 3534.8,
+          "llm_calls": 2,
+          "grader_output": "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+        },
+        {
+          "task_id": "fix-dedupe-preserve-order",
+          "trial": 3,
+          "run_id": "bench-fix-dedupe-preserve-order-t3-c7801e",
+          "completed": true,
+          "passed": true,
+          "latency_ms": 4006.69,
+          "llm_calls": 2,
+          "grader_output": "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+        },
+        {
+          "task_id": "fix-parse-port-validation",
+          "trial": 1,
+          "run_id": "bench-fix-parse-port-validation-t1-714ce0",
+          "completed": true,
+          "passed": true,
+          "latency_ms": 5958.01,
+          "llm_calls": 2,
+          "grader_output": "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+        },
+        {
+          "task_id": "fix-parse-port-validation",
+          "trial": 2,
+          "run_id": "bench-fix-parse-port-validation-t2-92789f",
+          "completed": true,
+          "passed": true,
+          "latency_ms": 4411.09,
+          "llm_calls": 2,
+          "grader_output": "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+        },
+        {
+          "task_id": "fix-parse-port-validation",
+          "trial": 3,
+          "run_id": "bench-fix-parse-port-validation-t3-5a054c",
+          "completed": true,
+          "passed": true,
+          "latency_ms": 4806.29,
+          "llm_calls": 2,
+          "grader_output": "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+        },
+        {
+          "task_id": "fix-retry-cap-bound",
+          "trial": 1,
+          "run_id": "bench-fix-retry-cap-bound-t1-79b367",
+          "completed": true,
+          "passed": true,
+          "latency_ms": 5632.08,
+          "llm_calls": 2,
+          "grader_output": "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+        },
+        {
+          "task_id": "fix-retry-cap-bound",
+          "trial": 2,
+          "run_id": "bench-fix-retry-cap-bound-t2-4718f9",
+          "completed": true,
+          "passed": true,
+          "latency_ms": 4650.14,
+          "llm_calls": 2,
+          "grader_output": "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+        },
+        {
+          "task_id": "fix-retry-cap-bound",
+          "trial": 3,
+          "run_id": "bench-fix-retry-cap-bound-t3-b7f515",
+          "completed": true,
+          "passed": true,
+          "latency_ms": 4282.59,
+          "llm_calls": 2,
+          "grader_output": "  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+        }
+      ]
+    }
+  ],
+  "durability": [
+    {
+      "experiment": "lost_reply_idempotency",
+      "policy": "idempotency=ON",
+      "status": "COMPLETED",
+      "edit_count": 1,
+      "duplicate_side_effects": 0,
+      "latency_ms": 434.45
+    },
+    {
+      "experiment": "lost_reply_idempotency",
+      "policy": "idempotency=OFF",
+      "status": "FAILED",
+      "edit_count": 1,
+      "duplicate_side_effects": 0,
+      "latency_ms": 342.2
+    },
+    {
+      "experiment": "llm_replay_recovery",
+      "policy": "llm_replay=ON",
+      "status": "RECOVERED",
+      "llm_calls_on_recovery": 0,
+      "duplicate_side_effects": 0,
+      "recovery_ms": 61.65
+    },
+    {
+      "experiment": "lease_reaper_recovery",
+      "policy": "ttl=1s",
+      "status": "QUEUED",
+      "recovered": true,
+      "duplicate_side_effects": 0,
+      "recovery_ms": 54.33
+    }
+  ]
+}

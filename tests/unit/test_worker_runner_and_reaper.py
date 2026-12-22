@@ -38,12 +38,19 @@ class FakeRepo:
         return {**run, "steps": list(self.steps.get(run_id, []))}
 
     async def update_run_status(
-        self, run_id: str, expected_from: RunStatus | str, new_status: RunStatus | str
+        self,
+        run_id: str,
+        expected_from: RunStatus | str,
+        new_status: RunStatus | str,
+        *,
+        final_answer: str | None = None,
     ) -> bool:
         run = self.runs.get(run_id)
         if run is None or run["status"] != RunStatus(expected_from).value:
             return False
         run["status"] = RunStatus(new_status).value
+        if final_answer is not None:
+            run["final_answer"] = final_answer
         return True
 
     async def touch_run(self, run_id: str) -> None:
@@ -335,3 +342,16 @@ async def test_lease_reaper_requeues_or_fails_stale_runs(monkeypatch) -> None:
     assert repo.runs["run-recover"]["status"] == RunStatus.QUEUED.value
     assert repo.runs["run-exhaust"]["status"] == RunStatus.FAILED.value
     assert queue.items == [("run-recover", 0)]
+
+
+async def test_completed_run_stores_final_answer() -> None:
+    repo, queue = FakeRepo(), FakeQueue()
+    repo.seed_run("run-1", "mixed_workload_agent", {"num_steps": 0})
+    runner = WorkerRunner(
+        repo=repo, queue=queue, llm=SimulatedLLMAdapter(), tools=ToolRegistry()
+    )
+
+    status = await runner.process_run("run-1")
+
+    assert status == RunStatus.COMPLETED
+    assert repo.runs["run-1"]["final_answer"] == "Completed 0 steps."

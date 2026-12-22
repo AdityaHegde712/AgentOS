@@ -1,0 +1,10 @@
+{
+  "openrouter": [
+    "nvidia/nemotron-3.5-lightning:free",
+    "z-ai/glm-5.3:free",
+    "scaledown/toolcall-fast:free"
+  ],
+  "openai": [
+    "gpt-6-luna"
+  ]
+}

@@ -70,15 +70,23 @@ class Repository:
         run_id: str,
         expected_from: RunStatus | str,
         new_status: RunStatus | str,
+        *,
+        final_answer: str | None = None,
     ) -> bool:
         """Atomically move a run to ``new_status`` iff it is currently ``expected_from``."""
         async with self._pool.connection() as conn:
             cur = await conn.execute(
                 """
-                UPDATE runs SET status = %s, updated_at = now()
+                UPDATE runs
+                SET status = %s, final_answer = COALESCE(%s, final_answer), updated_at = now()
                 WHERE run_id = %s AND status = %s
                 """,
-                (RunStatus(new_status).value, run_id, RunStatus(expected_from).value),
+                (
+                    RunStatus(new_status).value,
+                    final_answer,
+                    run_id,
+                    RunStatus(expected_from).value,
+                ),
             )
             return cur.rowcount == 1
 

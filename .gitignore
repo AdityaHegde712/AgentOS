@@ -9,3 +9,7 @@ build/
 .env
 .coverage
 htmlcov/
+sandbox/
+HANDOFF.md
+docs/STUDY_GUIDE.md
+docs/figures
