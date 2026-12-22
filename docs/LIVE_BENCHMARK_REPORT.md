@@ -2,41 +2,40 @@
 
 **Pipeline**: SWE-bench-inspired 6-task suite + τ-bench `pass^k` + Temporal/DBOS durability.
 **Runtime**: Live PostgreSQL, ElasticMQ SQS, Redis Token Bucket, and `WorkerRunner`.
-**LLM Adapter**: `SimulatedLLMAdapter` | **Trials per task (`k`)**: `3`
+**Trials per task (`k`)**: `3`
 
 ---
 
-## 1. SWE-bench-Inspired Suite & τ-bench `pass^k`
+## 1. Multi-Model SWE-bench-Inspired Suite & τ-bench `pass^k`
 
-- **`pass@1`**: `100.0%`
-- **`pass^3`** (all trials passed): `100.0%`
-- **Latency**: `p50 = 561.91 ms`, `p95 = 576.96 ms`
+| Model | pass@1 | pass^k | p50 (ms) | p95 (ms) |
+| :--- | :---: | :---: | :---: | :---: |
+| `openrouter/nvidia/nemotron-3.5-lightning:free` | 100.0% | 66.7% | 41020.46 | 88403.45 |
+| `openrouter/z-ai/glm-5.3:free` | 0.0% | 0.0% | 57771.79 | 94980.41 |
+| `openrouter/scaledown/toolcall-fast:free` | 0.0% | 0.0% | 370.15 | 441.81 |
+| `openai/gpt-6-luna` | 100.0% | 100.0% | 4898.97 | 6759.19 |
 
-| Task ID | Trials Passed | pass^k | Median Latency (ms) |
-| :--- | :---: | :---: | :---: |
-| `fix-off-by-one-slice` | 3/3 | PASS | 565.51 |
-| `fix-empty-list-mean` | 3/3 | PASS | 561.69 |
-| `fix-clamp-bounds` | 3/3 | PASS | 564.19 |
-| `fix-dedupe-preserve-order` | 3/3 | PASS | 569.33 |
-| `fix-parse-port-validation` | 3/3 | PASS | 556.56 |
-| `fix-retry-cap-bound` | 3/3 | PASS | 562.13 |
+> **Failure Breakdown (not reasoning failures)**:
+> - `openrouter/z-ai/glm-5.3:free`: Failed due to upstream **HTTP 429** rate limits on OpenRouter's `Decart` provider (worker retried 5× with backoff `5s→10s→20s→40s` before failing cleanly).
+> - `openrouter/scaledown/toolcall-fast:free`: Failed immediately with **HTTP 400** (`"requires a non-empty 'tools' array"`). Our adapter prompts for JSON plaintext rather than OpenAI native function-calling `tools`.
+> - `openrouter/nvidia/nemotron-3.5-lightning:free`: Dropped from `100.0%` (`pass@1`) to `66.7%` (`pass^3`) due to `Target text not found` on `edit_file` in one trial.
+> - Task catalog documented in [BENCHMARK_TASKS.md](BENCHMARK_TASKS.md).
 
-## 2. Temporal / DBOS Durability & Recovery Suite
+## 2. Temporal / DBOS Durability & Recovery Suite (Simulated Baseline)
 
 | Experiment | Policy | Status | Key Metric | Latency / Recovery (ms) |
 | :--- | :--- | :--- | :--- | :---: |
-| `lost_reply_idempotency` | `idempotency=ON` | `COMPLETED` | edits=1, dupes=0 | 556.95 |
-| `lost_reply_idempotency` | `idempotency=OFF` | `FAILED` | edits=1, dupes=0 | 426.67 |
-| `llm_replay_recovery` | `llm_replay=ON` | `RECOVERED` | llm_calls_on_recovery=0 | 62.46 |
-| `lease_reaper_recovery` | `ttl=1s` | `QUEUED` | recovered=True | 57.18 |
+| `lost_reply_idempotency` | `idempotency=ON` | `COMPLETED` | edits=1, dupes=0 | 557.18 |
+| `lost_reply_idempotency` | `idempotency=OFF` | `FAILED` | edits=1, dupes=0 | 413.31 |
+| `llm_replay_recovery` | `llm_replay=ON` | `RECOVERED` | llm_calls_on_recovery=0 | 56.91 |
+| `lease_reaper_recovery` | `ttl=1s` | `QUEUED` | recovered=True | 54.07 |
 
 ## 3. Limitations
-- Default run uses `SimulatedLLMAdapter` (deterministic baseline, zero model variance).
-- Real-LLM `pass^k` runs require Track B's `OpenAICompatibleLLMAdapter`.
+- Durability ablations use `SimulatedLLMAdapter` (deterministic, zero-cost).
 - Task suite is intentionally small (6 standalone Python modules) rather than full SWE-bench-lite Docker repos.
 
 ## 4. Reproduce
 ```bash
 docker compose up -d
-python -m benchmarks.live_suite --k 3 --md-out docs/LIVE_BENCHMARK_REPORT.md
+python -m benchmarks.live_suite --matrix benchmarks/matrix.json --k 3
 ```

@@ -34,12 +34,14 @@ ruff check .
 
 ## Benchmark Summary
 
-| Suite | Highlights | Report |
-| :--- | :--- | :--- |
-| **Live Runtime (`SimulatedLLMAdapter`, `k=3`)** | `pass@1 = 100.0%`, `pass^3 = 100.0%`, `p50 = 561.91 ms`, `p95 = 576.96 ms` | [LIVE_BENCHMARK_REPORT.md](docs/LIVE_BENCHMARK_REPORT.md) |
-| **Durability (Lost Reply / Replay / Reaper)** | Idempotency `ON` → `COMPLETED` (`0` dupes) vs `OFF` → `FAILED`; LLM replay `0` calls on recovery (`62.46 ms`); Reaper `57.18 ms` | [LIVE_BENCHMARK_REPORT.md](docs/LIVE_BENCHMARK_REPORT.md) |
-| **Virtual-Time Ablations (6 experiments)** | Retry, idempotency, LLM replay, FIFO vs. round-robin, quota burst, lease tuning | [BENCHMARK_REPORT.md](docs/BENCHMARK_REPORT.md) |
-| **Real-LLM Smoke (`openrouter`)** | `nvidia/nemotron-3.5-lightning:free` completed `file_agent` end-to-end in `27.0 s` (`3` HTTP 200 calls, `$0.00`) | [LLM_SMOKE_REPORT.md](docs/LLM_SMOKE_REPORT.md) |
+| Model / Suite | `pass@1` | `pass^3` | `p50` | `p95` | Report |
+| :--- | :---: | :---: | :---: | :---: | :--- |
+| **`openai/gpt-6-luna`** | **100.0%** | **100.0%** | 4.9 s | 6.8 s | [LIVE_BENCHMARK_REPORT.md](docs/LIVE_BENCHMARK_REPORT.md) |
+| **`openrouter/nvidia/nemotron-3.5-lightning:free`** | 100.0% | 66.7% | 41.0 s | 88.4 s | [LIVE_BENCHMARK_REPORT.md](docs/LIVE_BENCHMARK_REPORT.md) |
+| `openrouter/z-ai/glm-5.3:free` | 0.0% | 0.0% | 57.8 s | 95.0 s | [LIVE_BENCHMARK_REPORT.md](docs/LIVE_BENCHMARK_REPORT.md) |
+| `openrouter/scaledown/toolcall-fast:free` | 0.0% | 0.0% | 0.4 s | 0.4 s | [LIVE_BENCHMARK_REPORT.md](docs/LIVE_BENCHMARK_REPORT.md) |
+| **Durability (Lost Reply / Replay / Reaper)** | — | — | Idempotency `ON` → `COMPLETED` (`0` dupes) vs `OFF` → `FAILED`; replay `0` LLM calls (`56.9 ms`); reaper `54.1 ms` | — | [LIVE_BENCHMARK_REPORT.md](docs/LIVE_BENCHMARK_REPORT.md) |
+| **Virtual-Time Ablations (6 experiments)** | — | — | Retry, idempotency, LLM replay, FIFO vs. round-robin, quota burst, lease tuning | — | [BENCHMARK_REPORT.md](docs/BENCHMARK_REPORT.md) |
 
 ## Reproduce Benchmarks
 
